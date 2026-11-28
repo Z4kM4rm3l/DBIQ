@@ -1,4 +1,4 @@
-import type { Rule } from "./types.js";
+import type { Rule, RuleViolation } from "./types.js";
 
 /*
  * YOUR RULES TO WRITE.
@@ -60,8 +60,24 @@ export const setNotNull: Rule = {
   id: "set-not-null",
   description: "SET NOT NULL scans the whole table under an exclusive lock.",
   defaultSeverity: "warning",
-  // Hint: AlterTableCmd subtype "AT_SetNotNull".
-  check: () => [],
+  check(stmt) {
+    if (!("AlterTableStmt" in stmt)) return [];
+    const { relation, cmds = [] } = stmt.AlterTableStmt;
+    const table = [relation?.schemaname, relation?.relname].filter(Boolean).join(".") || "<unknown>";
+
+    const violations: RuleViolation[] = [];
+    for (const cmd of cmds) {
+      if (!("AlterTableCmd" in cmd)) continue;
+      if (cmd.AlterTableCmd.subtype === "AT_SetNotNull") {
+        violations.push({
+          message:
+            `Setting NOT NULL on column "${cmd.AlterTableCmd.name ?? "?"}" of "${table}" scans every row under an exclusive lock. ` +
+            "On a large table, add a CHECK (col IS NOT NULL) NOT VALID constraint, VALIDATE it, then SET NOT NULL.",
+        });
+      }
+    }
+    return violations;
+  },
 };
 
 export const alterColumnType: Rule = {

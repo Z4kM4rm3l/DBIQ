@@ -1,6 +1,6 @@
 import { parse, type Node } from "libpg-query";
 import { describe, expect, it } from "vitest";
-import { createIndexNonConcurrent, dropTable } from "../src/rules/stubs.js";
+import { createIndexNonConcurrent, dropTable, setNotNull } from "../src/rules/stubs.js";
 import { dropColumn } from "../src/rules/drop-column.js";
 
 /** Parse a single SQL statement into the AST node a rule receives. */
@@ -84,8 +84,28 @@ describe("create-index-non-concurrent", () => {
 });
 
 describe("set-not-null", () => {
-  it.todo("flags ALTER COLUMN ... SET NOT NULL");
-  it.todo("ignores DROP NOT NULL");
+  it("flags ALTER COLUMN ... SET NOT NULL", async () => {
+    const v = setNotNull.check(await stmt("ALTER TABLE users ALTER COLUMN email SET NOT NULL"));
+    expect(v).toHaveLength(1);
+    expect(v[0]?.message).toContain('"email"');
+    expect(v[0]?.message).toContain('"users"');
+  });
+
+  it("flags every SET NOT NULL in one statement", async () => {
+    const v = setNotNull.check(
+      await stmt("ALTER TABLE public.users ALTER COLUMN a SET NOT NULL, ALTER COLUMN b SET NOT NULL"),
+    );
+    expect(v).toHaveLength(2);
+    expect(v[0]?.message).toContain('"public.users"');
+  });
+
+  it("ignores DROP NOT NULL", async () => {
+    expect(setNotNull.check(await stmt("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))).toEqual([]);
+  });
+
+  it("ignores unrelated statements", async () => {
+    expect(setNotNull.check(await stmt("SELECT 1"))).toEqual([]);
+  });
 });
 
 describe("alter-column-type", () => {
