@@ -40,8 +40,20 @@ export const createIndexNonConcurrent: Rule = {
   id: "create-index-non-concurrent",
   description: "CREATE INDEX without CONCURRENTLY blocks writes to the table while it builds.",
   defaultSeverity: "error",
-  // Hint: IndexStmt where `concurrent` is not true.
-  check: () => [],
+  check(stmt) {
+    if (!("IndexStmt" in stmt)) return [];
+    const { concurrent, idxname, relation } = stmt.IndexStmt;
+    if (concurrent === true) return [];
+
+    const table = [relation?.schemaname, relation?.relname].filter(Boolean).join(".");
+    return [
+      {
+        message:
+          `Creating index "${idxname ?? "<unnamed>"}" on "${table || "<unknown>"}" without CONCURRENTLY. ` +
+          "Use CREATE INDEX CONCURRENTLY (outside a transaction) so writes keep flowing while it builds.",
+      },
+    ];
+  },
 };
 
 export const setNotNull: Rule = {
