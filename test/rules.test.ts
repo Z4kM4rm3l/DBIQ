@@ -1,6 +1,6 @@
 import { parse, type Node } from "libpg-query";
 import { describe, expect, it } from "vitest";
-import { dropTable } from "../src/rules/stubs.js";
+import { createIndexNonConcurrent, dropTable } from "../src/rules/stubs.js";
 import { dropColumn } from "../src/rules/drop-column.js";
 
 /** Parse a single SQL statement into the AST node a rule receives. */
@@ -56,8 +56,31 @@ describe("drop-table", () => {
 });
 
 describe("create-index-non-concurrent", () => {
-  it.todo("flags CREATE INDEX without CONCURRENTLY");
-  it.todo("allows CREATE INDEX CONCURRENTLY");
+  it("flags CREATE INDEX without CONCURRENTLY", async () => {
+    const v = createIndexNonConcurrent.check(await stmt("CREATE INDEX ix_users_email ON users (email)"));
+    expect(v).toHaveLength(1);
+    expect(v[0]?.message).toContain('"ix_users_email"');
+    expect(v[0]?.message).toContain('"users"');
+  });
+
+  it("flags CREATE UNIQUE INDEX without CONCURRENTLY", async () => {
+    const v = createIndexNonConcurrent.check(await stmt("CREATE UNIQUE INDEX ix ON users (email)"));
+    expect(v).toHaveLength(1);
+  });
+
+  it("keeps the schema in the table name", async () => {
+    const v = createIndexNonConcurrent.check(await stmt("CREATE INDEX ix ON public.users (email)"));
+    expect(v[0]?.message).toContain('"public.users"');
+  });
+
+  it("allows CREATE INDEX CONCURRENTLY", async () => {
+    const v = createIndexNonConcurrent.check(await stmt("CREATE INDEX CONCURRENTLY ix ON users (email)"));
+    expect(v).toEqual([]);
+  });
+
+  it("ignores unrelated statements", async () => {
+    expect(createIndexNonConcurrent.check(await stmt("DROP INDEX ix"))).toEqual([]);
+  });
 });
 
 describe("set-not-null", () => {
